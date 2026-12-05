@@ -1,4 +1,4 @@
-﻿if ($PSVersionTable.PSVersion.Major -le 5) { $env:PSModulePath = @(([Environment]::GetFolderPath('MyDocuments') + '\WindowsPowerShell\Modules'), "$env:ProgramFiles\WindowsPowerShell\Modules", "$PSHOME\Modules") -join ';' }   # PowerShell 7 module paths break 5.1
+if ($PSVersionTable.PSVersion.Major -le 5) { $env:PSModulePath = @(([Environment]::GetFolderPath('MyDocuments') + '\WindowsPowerShell\Modules'), "$env:ProgramFiles\WindowsPowerShell\Modules", "$PSHOME\Modules") -join ';' }   # PowerShell 7 module paths break 5.1
 # OEMScout GUI - WPF front end for OEMScout.ps1  (MIT License)
 # Run via OEMScout.cmd, or: powershell -STA -ExecutionPolicy Bypass -File OEMScout.GUI.ps1
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
@@ -87,14 +87,15 @@ public class ScoutRow : INotifyPropertyChanged {
 
     <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E8EF" BorderThickness="0,1,0,0" Padding="20,7">
       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <ProgressBar x:Name="Busy" Width="90" Height="4" Margin="0,0,10,0" Visibility="Collapsed" IsIndeterminate="True" Foreground="#1D63C9" Background="#E5E7EB" BorderThickness="0"/>
           <TextBlock x:Name="StatusText" Foreground="#6B7280" Text="Ready"/>
         </StackPanel>
-        <CheckBox x:Name="WeeklyChk" Grid.Column="1" Content="Weekly check" Foreground="#4B5563" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Scan every Sunday and show a notification when updates are available. Never installs anything on its own."/>
-        <CheckBox x:Name="FwChk" Grid.Column="2" Content="Allow BIOS / firmware" Foreground="#4B5563" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Firmware updates are opt-in and require the charger to be connected."/>
-        <TextBlock x:Name="VerText" Grid.Column="3" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+        <CheckBox x:Name="RestoreChk" Grid.Column="1" Content="Create restore point" IsChecked="True" Foreground="#4B5563" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Recommended. Untick to install faster and save disk space, without a way to roll back."/>
+        <CheckBox x:Name="WeeklyChk" Grid.Column="2" Content="Weekly check" Foreground="#4B5563" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Scan every Sunday and show a notification when updates are available. Never installs anything on its own."/>
+        <CheckBox x:Name="FwChk" Grid.Column="3" Content="Allow BIOS / firmware" Foreground="#4B5563" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Firmware updates are opt-in and require the charger to be connected."/>
+        <TextBlock x:Name="VerText" Grid.Column="4" Foreground="#9CA3AF" VerticalAlignment="Center"/>
       </Grid>
     </Border>
 
@@ -116,6 +117,12 @@ public class ScoutRow : INotifyPropertyChanged {
           <DataGrid x:Name="Grid" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                     HorizontalGridLinesBrush="#EEF1F5" Background="Transparent" RowBackground="#FFFFFF" BorderThickness="0"
                     RowHeight="46" SelectionMode="Single" CanUserResizeRows="False" CanUserReorderColumns="False">
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Ignore this update"/>
+                <MenuItem Header="Stop ignoring"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
             <DataGrid.ColumnHeaderStyle>
               <Style TargetType="DataGridColumnHeader">
                 <Setter Property="Background" Value="#F8FAFC"/><Setter Property="Foreground" Value="#6B7280"/>
@@ -174,7 +181,7 @@ public class ScoutRow : INotifyPropertyChanged {
 '@
 
 $win = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
-$ui = @{}; foreach ($n in 'MarkImg', 'SysText', 'FwChk', 'WeeklyChk', 'ShowAllChk', 'ReportBtn', 'ScanBtn', 'InstallBtn', 'CUpd', 'COk', 'CNew', 'CWu', 'CPb', 'Grid', 'StatusText', 'Busy', 'VerText', 'EmptyText') { $ui[$n] = $win.FindName($n) }
+$ui = @{}; foreach ($n in 'MarkImg', 'SysText', 'FwChk', 'RestoreChk', 'WeeklyChk', 'ShowAllChk', 'ReportBtn', 'ScanBtn', 'InstallBtn', 'CUpd', 'COk', 'CNew', 'CWu', 'CPb', 'Grid', 'StatusText', 'Busy', 'VerText', 'EmptyText') { $ui[$n] = $win.FindName($n) }
 if (Test-Path $Mark) { $ui.MarkImg.Source = [Windows.Media.Imaging.BitmapImage]::new([uri]$Mark) }
 if (Test-Path $Icon) { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([uri]$Icon) }
 $ui.VerText.Text = "v$AppVer"
@@ -227,6 +234,7 @@ function Import-Result($path) {
       'MIXED'      { $row.StatusColor = '#B45309'; $row.StatusText = 'Review' }
       'NEWER'      { $row.StatusColor = '#1D63C9'; $row.StatusText = 'Newer (kept)' }
       'Superseded' { $row.StatusColor = '#9CA3AF'; $row.StatusText = 'Superseded' }
+      'Ignored'    { $row.StatusColor = '#9CA3AF'; $row.StatusText = 'Ignored' }
       default      { $row.StatusColor = '#15803D'; $row.StatusText = 'Up to date' }
     }
     $row.CanSelect = $c.Status -eq 'UPDATE AVAILABLE' -and ($c.Risk -eq 'Safe' -or ($c.Risk -eq 'Firmware' -and $ui.FwChk.IsChecked))
@@ -270,10 +278,12 @@ $ui.InstallBtn.Add_Click({
   if (-not $sel) { return }
   $list = ($sel | ForEach-Object { "'" + ($_.Name -replace "'", "''") + "'" }) -join ','
   $fw = if ($sel | Where-Object Risk -eq 'Firmware') { ' -IncludeFirmware' } else { '' }
-  $msg = "Install $($sel.Count) update(s)?`n`n" + (($sel | ForEach-Object { "  $($_.Name)`n      $($_.Installed)  ->  $($_.Available)" }) -join "`n") + "`n`nA System Restore point is created first. Windows will ask for administrator permission."
+  if (-not $ui.RestoreChk.IsChecked) { $fw += ' -SkipRestorePoint' }
+  $rpText = if ($ui.RestoreChk.IsChecked) { 'A System Restore point is created first.' } else { 'No restore point will be created.' }
+  $msg = "Install $($sel.Count) update(s)?`n`n" + (($sel | ForEach-Object { "  $($_.Name)`n      $($_.Installed)  ->  $($_.Available)" }) -join "`n") + "`n`n$rpText Windows will ask for administrator permission."
   if ([Windows.MessageBox]::Show($msg, 'OEMScout', 'OKCancel', 'Question') -ne 'OK') { return }
   $script:log = Join-Path $Work 'last-install.log'
-  Set-Busy $true 'Installing: restore point, download, signature and hash checks, silent install...'
+  Set-Busy $true 'Installing: download, signature and hash checks, silent install...'
   Start-Engine "Start-Transcript -Path '$($script:log)' -Force | Out-Null; try { & '$Engine' -Install -NoWindowsUpdate$fw -Only @($list) } finally { Stop-Transcript | Out-Null }" -Elevated -Done {
     $txt = if (Test-Path $script:log) { Get-Content $script:log -Raw } else { '' }
     $fails = ([regex]::Matches($txt, 'FAILED: .*|Failed \(exit \d+\)')).Value
@@ -282,6 +292,26 @@ $ui.InstallBtn.Add_Click({
     [void][Windows.MessageBox]::Show($summary + "`n`nLog: $($script:log)", 'OEMScout')
     Invoke-Scan
   }
+})
+$cm = $ui.Grid.ContextMenu
+$cm.Items[0].Add_Click({
+  $r = $ui.Grid.SelectedItem; if (-not $r) { return }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Engine -Ignore $r.Name | Out-Null
+  Invoke-Scan
+})
+$cm.Items[1].Add_Click({
+  $r = $ui.Grid.SelectedItem; if (-not $r) { return }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Engine -Unignore $r.Name | Out-Null
+  Invoke-Scan
+})
+$cm.Add_Opened({
+  $r = $ui.Grid.SelectedItem
+  $cm.Items[0].IsEnabled = [bool]$r -and $r.Status -ne 'Ignored'
+  $cm.Items[1].IsEnabled = [bool]$r -and $r.Status -eq 'Ignored'
+})
+$ui.Grid.Add_PreviewMouseRightButtonDown({ param($s, $e)
+  $d = $e.OriginalSource; while ($d -and -not ($d -is [Windows.Controls.DataGridRow])) { $d = [Windows.Media.VisualTreeHelper]::GetParent($d) }
+  if ($d) { $d.IsSelected = $true }
 })
 $win.Add_ContentRendered({ Invoke-Scan })
 [void]$win.ShowDialog()

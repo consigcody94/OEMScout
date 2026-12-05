@@ -9,6 +9,8 @@ Multi-vendor release. Everything on the v1.0 roadmap is now done.
 - HP support: HP Image Assistant reference file matched by platform ID, signed by HP Inc., with per-device driver versions and SHA-256 for every SoftPaq.
 - Weekly check: an optional scheduled task scans every week (check only, never installs) and shows a Windows notification when updates are available. Toggle it in the app or with `-RegisterSchedule` / `-UnregisterSchedule`.
 - Verifiable builds: releases are built and tested on GitHub Actions against the live Dell, Lenovo and HP catalogs. Each zip carries a signed build-provenance attestation (Sigstore) and a `SHA256SUMS.txt`.
+- Restore point is now optional: untick "Create restore point" in the app, or pass `-SkipRestorePoint`. It stays on by default.
+- Ignore list: right-click an update and choose "Ignore this update" (or use `-Ignore` / `-Unignore`) to hide packages you never want, such as OEM bloatware.
 - `-CatalogTest -Vendor <Dell|Lenovo|HP> -SystemId <id>` parses any model's catalog without touching the local machine.
 
 **Improved**
@@ -25,7 +27,7 @@ First public release.
 - Per-device version comparison using PCI, USB and software-component hardware IDs
 - Never downgrades: newer vendor drivers are detected and kept
 - Authenticode signature + SHA-256 verification for catalogs and packages
-- Mandatory System Restore point before installing
+- System Restore point before installing
 - Opt-in BIOS / SSD firmware updates (AC power required)
 - Windows Update driver-offer cross-check and problem-device detection
 - WPF GUI with one-click install

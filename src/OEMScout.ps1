@@ -30,6 +30,9 @@ param(
   [switch]$UnregisterSchedule,
   [ValidateSet('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')][string]$ScheduleDay = 'Sunday',
   [string]$ScheduleTime = '12:00',
+  [switch]$SkipRestorePoint,
+  [string[]]$Ignore,
+  [string[]]$Unignore,
   [switch]$CatalogTest,
   [ValidateSet('Dell', 'Lenovo', 'HP')][string]$Vendor,
   [string]$SystemId
@@ -42,6 +45,15 @@ $Version = '1.1.0'
 $Cache = "$env:LOCALAPPDATA\OEMScout\cache"
 New-Item -ItemType Directory -Force $Cache, $OutDir | Out-Null
 $TaskName = 'OEMScout Weekly Check'
+$IgnoreFile = "$env:LOCALAPPDATA\OEMScout\ignore.txt"
+$ignored = @(if (Test-Path $IgnoreFile) { Get-Content $IgnoreFile | Where-Object { $_.Trim() } })
+if ($Ignore -or $Unignore) {
+  $ignored = @(@($ignored + $Ignore) | Where-Object { $_ -and $Unignore -notcontains $_ } | Sort-Object -Unique)
+  Set-Content $IgnoreFile $ignored -Encoding UTF8
+  if ($Ignore) { Write-Host "Ignoring: $($Ignore -join '; ')" }
+  if ($Unignore) { Write-Host "No longer ignoring: $($Unignore -join '; ')" }
+  return
+}
 
 function Say($m, $c = 'Gray') { if (-not $Quiet) { Write-Host $m -ForegroundColor $c } }
 function ConvertTo-Ver([string]$s) {
@@ -339,6 +351,8 @@ if ($Vendor -and $SystemId) {
     }
     [void]$results.Add([pscustomobject]$r)
   }
+  # components the user chose to ignore
+  $results | Where-Object { $ignored -contains $_.Name -and $_.Status -ne 'Not applicable' } | ForEach-Object { $_.Status = 'Ignored'; $_.Risk = '' }
   # several packages can map to the same installed app: keep only the newest
   $results | Where-Object { $_.Type -eq 'APAC' -and $_.Status -eq 'UPDATE AVAILABLE' } | Group-Object Devices | ForEach-Object {
     $_.Group | Sort-Object { ConvertTo-Ver $_.Available } -Descending | Select-Object -Skip 1 | ForEach-Object { $_.Status = 'Superseded'; $_.Risk = '' } }
@@ -421,16 +435,20 @@ if ($todo | Where-Object Risk -eq 'Firmware') {
   if ($bat -and $bat.BatteryStatus -ne 2) { throw "Firmware updates need the charger plugged in." }
 }
 
-Say "Creating restore point..." Cyan
-$srKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
-$old = (Get-ItemProperty $srKey -ErrorAction SilentlyContinue).SystemRestorePointCreationFrequency
-try {
-  Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-  Set-ItemProperty $srKey SystemRestorePointCreationFrequency 0 -Type DWord
-  Checkpoint-Computer -Description "OEMScout $stamp" -RestorePointType MODIFY_SETTINGS
-  Say "  restore point created" Green
-} catch { throw "Restore point failed ($($_.Exception.Message)) - aborting install." }
-finally { if ($null -ne $old) { Set-ItemProperty $srKey SystemRestorePointCreationFrequency $old } else { Remove-ItemProperty $srKey SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue } }
+if ($SkipRestorePoint) {
+  Say "Skipping restore point (requested with -SkipRestorePoint)." Yellow
+} else {
+  Say "Creating restore point..." Cyan
+  $srKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+  $old = (Get-ItemProperty $srKey -ErrorAction SilentlyContinue).SystemRestorePointCreationFrequency
+  try {
+    Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+    Set-ItemProperty $srKey SystemRestorePointCreationFrequency 0 -Type DWord
+    Checkpoint-Computer -Description "OEMScout $stamp" -RestorePointType MODIFY_SETTINGS
+    Say "  restore point created" Green
+  } catch { throw "Restore point failed ($($_.Exception.Message)) - aborting install. Use -SkipRestorePoint to install without one." }
+  finally { if ($null -ne $old) { Set-ItemProperty $srKey SystemRestorePointCreationFrequency $old } else { Remove-ItemProperty $srKey SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue } }
+}
 
 $dl = Join-Path $Cache 'packages'; New-Item -ItemType Directory -Force $dl | Out-Null
 $dellCodes = @{ 0 = 'Success'; 1 = 'Failed'; 2 = 'Success - reboot required'; 3 = 'Already current/soft dependency'; 4 = 'Missing prerequisite'; 5 = 'Not applicable to this system'; 6 = 'Success - rebooting' }

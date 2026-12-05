@@ -36,7 +36,7 @@ A scan downloads a few hundred kilobytes of catalog data, not gigabytes of drive
 | <img src="assets/icons/versions.svg" width="20"> | **Per-device versions** | Compares the version the OEM ships *for that device*, not a package label or a date |
 | <img src="assets/icons/shield.svg" width="20"> | **Never downgrades** | Drivers installed straight from NVIDIA, Intel and so on are reported as *Newer (kept)* and left alone |
 | <img src="assets/icons/signed.svg" width="20"> | **Verified end to end** | Catalogs and packages must carry a valid OEM signature, and every package's SHA-256 must match the signed catalog |
-| <img src="assets/icons/restore.svg" width="20"> | **Restore point first** | Nothing is installed unless a System Restore point was created |
+| <img src="assets/icons/restore.svg" width="20"> | **Restore point first** | A System Restore point is created before installing, on by default (skip it with one checkbox when you need speed or disk space) |
 | <img src="assets/icons/chip.svg" width="20"> | **BIOS and firmware aware** | Detects BIOS and SSD firmware updates, but keeps them opt-in and refuses them on battery |
 | <img src="assets/icons/sync.svg" width="20"> | **Windows Update cross-check** | Lists pending driver offers from Windows Update next to the OEM results |
 | <img src="assets/icons/alert.svg" width="20"> | **Problem devices** | Flags any device with a missing or failing driver |
@@ -88,7 +88,7 @@ Tools like **Snappy Driver Installer Origin** are excellent for offline installs
 | Integrity checks | Varies | OEM signature and SHA-256 for every file |
 | BIOS / SSD firmware | No | Yes (opt-in, AC power required) |
 | OEM apps (control centers and so on) | No | Yes (Dell) |
-| Restore point before install | Optional | Mandatory |
+| Restore point before install | Optional | On by default, can be skipped |
 | Works offline | Yes | No |
 | Any brand | Yes | Dell, Alienware, Lenovo and HP catalogs; others get the Windows Update and problem-device checks |
 
@@ -140,6 +140,12 @@ gh attestation verify OEMScout-v1.1.0.zip -R consigcody94/OEMScout
 .\src\OEMScout.ps1 -RegisterSchedule -ScheduleDay Sunday -ScheduleTime 12:00
 .\src\OEMScout.ps1 -UnregisterSchedule
 
+# Never offer a package again (right-click it in the app does the same)
+.\src\OEMScout.ps1 -Ignore 'Dell/Alienware Purchased Apps'
+
+# Install quickly without a restore point
+.\src\OEMScout.ps1 -Install -SkipRestorePoint
+
 # Parse any model's catalog without touching this PC
 .\src\OEMScout.ps1 -CatalogTest -Vendor Lenovo -SystemId 21CB
 ```
@@ -147,6 +153,8 @@ gh attestation verify OEMScout-v1.1.0.zip -R consigcody94/OEMScout
 | Parameter | Description |
 |---|---|
 | `-Install` | Install the selected updates (admin) after creating a restore point |
+| `-SkipRestorePoint` | Install without creating a restore point (faster, saves disk space, no rollback) |
+| `-Ignore <names>` / `-Unignore <names>` | Hide an update you never want (for example OEM bloatware), or bring it back |
 | `-Only <names>` | Limit the install to these component names |
 | `-IncludeFirmware` | Allow BIOS / SSD firmware (blocked on battery) |
 | `-NoWindowsUpdate` | Skip the Windows Update driver query |
@@ -164,7 +172,7 @@ gh attestation verify OEMScout-v1.1.0.zip -R consigcody94/OEMScout
 - **Read-only by default.** A scan changes nothing.
 - **Chain of trust.** Every catalog is checked before use: an OEM Authenticode signature on Dell and HP cabs, and SHA-256 plus Lenovo's XML signature on Lenovo descriptors. Every package must match the SHA-256 published in that catalog *and* carry a valid OEM signature. Anything that fails a check is skipped.
 - **No downgrades.** A device counts as outdated only when its installed driver version is lower than the version the OEM ships for that device.
-- **Restore point required.** OEMScout temporarily lifts Windows' 24-hour restore-point limit and puts it back afterwards. If the restore point cannot be created, nothing is installed.
+- **Restore point by default.** OEMScout temporarily lifts Windows' 24-hour restore-point limit and puts it back afterwards. If the restore point cannot be created, nothing is installed. You can opt out per install (the "Create restore point" checkbox or `-SkipRestorePoint`).
 - **Firmware is opt-in** and refused on battery power.
 - **The weekly task runs unelevated**, only scans, and never installs.
 
